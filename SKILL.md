@@ -1,202 +1,214 @@
 ---
 name: pre-release-review
-description: 对迭代变更或整项目候选版本进行发布前把关审查，整项目审查按风险和依赖分阶段推进。聚焦业务正确性、上线风险与影响面，覆盖业务逻辑、安全可靠性、影响范围、数据库设计、字典枚举、接口权限、项目规范七个维度，结合证据输出通过、整改后复审、阻塞或证据不足的发布裁决。触发场景：发布前审查、上线前 review、pre-release review、上线把关、业务正确性审查、生产环境发布前检查、功能模块提测前审查。所有审查过程与输出使用中文。
+description: Review a release candidate, pull request, iteration, or entire project before testing or production rollout. Check business rules, security and reliability, affected workflows, database changes, reference data and enums, API permissions, and maintainability. Recommend whether to release, fix and re-review, hold for evidence, or block the release. Use for pre-release reviews, go/no-go decisions, and release readiness checks.
 ---
 
-# 发布前代码审查（Pre-Release Review）
+# Pre-release code review
 
-## 定位与边界
+Use the language of the user's request for the review and report, unless the user explicitly requests a different language. Keep technical identifiers, including class names, fields, and APIs, in their original form.
 
-围绕候选版本回答三个问题：它是否满足已确认的业务要求，哪些改动影响上线，以及支撑放行的证据是否齐备。对迭代变更检查受影响的路径；对整项目按阶段审查，最后汇总发布裁决。
+## Purpose and scope
 
-## 审查依据优先级
+Determine whether the candidate meets confirmed business requirements, which changes affect the release, and whether the available evidence supports a release decision. For an iteration, review the changes and the paths they affect. For a whole project, review in phases and consolidate the findings into one recommendation.
 
-先识别项目明确的安全硬约束和发布门禁，再以已确认的需求、业务规则和接口契约核对行为。现有实现是审查证据，项目规范和工程实践用于补充判断。需求与认证、授权、租户隔离或其他已确认硬约束冲突时，记录冲突并阻塞相关路径放行。
+## Sources of authority
 
-## 问题等级定义
+Identify mandatory security constraints and release gates first. Check behavior against confirmed requirements, business rules, and API contracts. Treat existing code as evidence of current behavior. Use project conventions and engineering practices to supplement the assessment. If a requirement conflicts with authentication, authorization, tenant isolation, or another confirmed hard constraint, document the conflict and block release of the affected paths.
 
-| 等级 | 含义 | 默认是否阻塞上线 |
-|------|------|------------------|
-| **致命** | 会导致核心业务错误、数据丢失、严重越权、安全事故、系统不可用或无法上线 | 阻塞 |
-| **严重** | 会影响主要业务流程、数据一致性、权限边界、接口兼容性或上线稳定性 | 阻塞 |
-| **一般** | 会导致局部功能异常、边界场景缺失、异常处理不足或可维护性明显下降 | 建议改，不阻塞 |
-| **建议** | 不阻塞上线，但有助于提升代码规范性、可维护性、性能或长期扩展能力 | 不阻塞 |
+## Finding severity
 
-## 审查模式
+| Severity | Impact | Default release effect |
+| --- | --- | --- |
+| Critical | Incorrect core business behavior, data loss, severe unauthorized access, a security incident, system unavailability, or inability to deploy | Block |
+| High | Affects a major workflow, data consistency, permission boundaries, API compatibility, or production stability | Block |
+| Medium | Localized failures, missed edge cases, inadequate error handling, or a meaningful loss of maintainability | Recommend a fix |
+| Suggestion | An opportunity to improve consistency, maintainability, performance, or extensibility | Allow follow-up |
 
-- **迭代变更审查**：用户指定提交、分支差异、PR 或功能迭代时，按下方两段式流程审查变更及受影响路径。
-- **整项目审查**：用户要求全项目、整仓或系统级审查时，先建立范围基线和阶段计划，再按阶段执行并汇总。没有历史对比基线时，以本次审查的代码快照和配置为准，记录其版本及未纳入范围。
+## Review modes
 
-## 整项目分阶段审查
+- **Change review.** For specified commits, a branch diff, a pull request, or a feature iteration, apply the two-step review below to the changes and affected paths.
+- **Whole-project review.** For a system, project, or repository, establish scope and plan the phases first. If no historical baseline exists, record the current code snapshot, configuration, versions, and exclusions.
 
-### 1. 建立范围基线和阶段计划
+## Phased review of a whole project
 
-盘点候选版本、仓库与子模块、服务与入口、角色与数据分区、核心业务链路、数据存储、外部依赖、部署单元与目标环境。记录纳入范围、排除项及依据，标出高风险路径、共享控制和证据缺口。先完成可独立核实的盘点，遇到影响范围或裁决的歧义时列出待确认项。
+### 1. Establish the baseline and plan
 
-根据项目规模、信任边界、业务链路和依赖关系划分阶段。默认按以下顺序安排，可合并小项目的相邻阶段，或将复杂域按模块、服务、部署单元继续拆分：
+Inventory the candidate, repositories and submodules, services and entry points, roles and data partitions, core workflows, data stores, upstream and downstream dependencies, deployment units, and target environment. Record exclusions and their rationale. Identify high-risk paths, shared controls, and gaps in evidence. Complete independent checks while listing open questions that could change scope or the decision.
 
-| 阶段 | 审查重点 |
-|---|---|
-| 共享安全控制 | 认证会话、共享鉴权、租户与数据隔离、外部入口、敏感数据与密钥处理。优先发现影响多个模块的风险。 |
-| 业务域与数据 | 按业务链路核对需求、状态、事务、幂等、权限、接口、迁移与历史数据。每批覆盖关联入口、服务和存储。 |
-| 构建与部署 | 依赖和制品、流水线权限、生产配置、网关与网络暴露、环境隔离、发布回滚与健康检查。 |
-| 跨阶段验证与汇总 | 核对跨服务调用、异步任务、共享组件和权限继承，检查整改回归、证据覆盖与剩余风险，再给出全局裁决。 |
+Choose phases based on size, trust boundaries, workflows, and dependencies. Combine adjacent phases for small projects or split complex ones by module, service, or deployment unit.
 
-为每阶段记录编号、范围、依赖、优先级、必查路径、验证证据和完成条件。可提前核查已知高风险入口，并记录结果归属。按“模块或链路 × 检查域”记录覆盖范围，标记完整核查、抽样、未验证或不适用，并说明抽样范围或不适用依据。
+| Phase | Focus |
+| --- | --- |
+| Shared security controls | Sessions and authentication, shared authorization, tenant and data isolation, external entry points, sensitive data, and secrets. Prioritize risks that span modules. |
+| Business domains and data | For each workflow, check requirements, states, transactions, idempotency, permissions, APIs, migrations, and historical data. Include related entry points, services, and storage together. |
+| Build and deployment | Dependencies, artifacts, pipeline permissions, production settings, gateway and network exposure, environment isolation, rollback, and health checks. |
+| Cross-phase verification | Trace service calls, asynchronous jobs, shared components, and inherited permissions. Review regression evidence, coverage, and residual risk before deciding. |
 
-### 2. 执行阶段并保留审查进度
+Record each phase's ID, scope, dependencies, priority, mandatory paths, evidence, and completion criteria. Check high-risk entry points early when helpful and attribute the results to their phase. For each module or path and each review area, mark coverage as complete, sampled, unverified, or not applicable. Explain the sample or exclusion.
 
-各阶段复用下方两段式流程、七大审查维度和适用的安全专项。持续记录阶段状态、已核查范围、证据位置、发现与级别、待验证项、整改状态和下一阶段。共享问题集中登记一次，并标出受影响阶段及复查范围。
+### 2. Review each phase and retain progress
 
-阶段发现可立即给出阻塞意见。依赖未满足的检查登记为未验证，其余独立阶段可继续。阶段结论仅适用于该阶段范围。跨会话续审时，先核对发布对象和证据对应关系。源码、制品、目标环境或相关生效配置变化时，将受影响检查重置为未验证并复查相关阶段和上下游路径。能够证明仍适用的证据可复用。
+Use the two-step process, seven review dimensions, and applicable security checks in each phase. Track status, coverage, evidence locations, findings and severity, outstanding checks, fixes, and the next phase. Record shared findings once and list the phases and paths that need rechecking.
 
-### 3. 形成全局裁决
+A confirmed blocker can stop release immediately. Mark checks with unmet dependencies as unverified and continue independent work. Limit each phase's conclusions to its scope. When resuming, match the evidence to the candidate again. If source, artifacts, environment, or effective configuration changed, reset affected checks to unverified and recheck the relevant phases and upstream and downstream paths. Reuse evidence only where its applicability is established.
 
-汇总各阶段的覆盖记录、跨阶段链路、整改证据和排除项，再按下方发布裁决规则给出全局结论。阶段完成数量只说明进度。
+### 3. Consolidate the decision
 
-## 审查流程（两段式）
+Combine phase coverage, cross-phase verification, evidence of fixes, and justified exclusions. Apply the release decision rules below. Completed phase counts measure progress only.
 
-### 第一阶段：建立上下文
+## Two-step review
 
-搜集并确认以下上下文，缺失项需显式列出，**不要擅自补全业务规则**：
+### Step 1. Establish context
 
-1. 原始需求说明
-2. 本次修改目标
-3. 涉及的业务流程
-4. 涉及的前端页面、后端接口、数据库表、字典枚举
-5. 发布候选版本、对比基线和变更范围（包含迁移、依赖、配置及部署脚本）
-6. 已知约束条件和不能改动的范围
+Identify the following inputs. **List gaps explicitly. Never invent a business rule.**
 
-**需求来源降级链**（按优先级取第一个可用）：
+1. Original requirements.
+2. The intended change.
+3. Affected workflows.
+4. Related UI screens, backend endpoints, tables, lookup data, and enums.
+5. Candidate version, comparison baseline, and changes including migrations, dependencies, configuration, and deployment scripts.
+6. Known constraints and areas that must stay intact.
 
-| 来源 | 处理方式 |
-|------|----------|
-| 用户提供需求文档 / PRD | 以此为审查基准 |
-| 仅有 PR 描述 / commit message | 据此推断意图，标注"推断" |
-| 都没有 | 业务审查降级为自洽性检查，标注“未验证业务正确性”。安全、可靠性和部署检查继续执行。业务符合性属于关键检查时，将缺失依据纳入暂缓放行判断，已证实的阻塞项优先 |
+Use the first available source of requirements in this order.
 
-记录审查范围、依据和缺失项。已明确的范围直接审查；范围或业务规则有歧义时，先完成可独立验证的部分，并列出待确认项及其对放行结论的影响。
+| Available source | How to proceed |
+| --- | --- |
+| Requirements or product specification supplied by the user | Use it as the review baseline. |
+| Only a pull request description or commit messages | Infer intent and label it **inferred**. |
+| Neither | Check internal consistency and state **business correctness unverified**. Continue security, reliability, and deployment checks. If business correctness is critical, treat the missing evidence as a reason to hold, subject to any confirmed blocker taking precedence. |
 
-### 第二阶段：正式审查与输出
+Record scope, sources, and gaps. For any ambiguity, complete independent checks and explain what must be confirmed and how the answer affects release.
 
-逐项检查七大审查维度，按信任边界触发安全专项检查，再依据证据给出发布裁决。对涉及多个入口、角色、模式或控制层的关键需求，按验收条件拆成可独立验证的子项。按“关键路径核验”格式记录每个子项。已有追溯矩阵或测试报告须核对其实际断言、覆盖范围和发布对象，证据仅支持对应子项。例如，演示商品目录要求下架商品对访客不可见时，应分别核对列表、搜索和详情页；一份列表测试只覆盖列表入口。
+### Step 2. Review and report
 
-## 七大审查维度
+Work through all seven dimensions. Apply security checks at the relevant trust boundaries. Split key acceptance criteria into independently verifiable cases for each entry point, role, mode, or control layer. Use the critical-path verification format below. Inspect actual assertions, coverage, and the candidate behind each traceability matrix or test report.
 
-### 一、业务逻辑审查
-1. 核对代码是否严格对齐原始需求与业务流程。
-2. 允许合理优化性调整，但不得改变核心逻辑、流程顺序、状态流转和业务边界。
-3. 检查需求遗漏、业务分支遗漏、边界场景遗漏、异常场景遗漏。
-4. 检查是否引入未经确认的业务假设、默认规则或隐含逻辑。
-5. 评估新增逻辑对已有业务流程、历史数据、统计口径或其他功能模块的影响。
+For example, a catalog may require delisted products to be invisible to guests in listings, search, and detail pages. A passing listing test covers only the listing. Verify search and details separately.
 
-### 二、安全性与可靠性审查
-1. 检查空指针、类型错误、异常未捕获、死循环、重复提交、事务异常、资源未释放。
-2. 检查 SQL 注入、越权访问、敏感信息泄露、日志泄露、接口参数未校验。
-3. 检查大范围查询、无分页查询、低效循环查询、N+1 查询、并发冲突、锁使用不当。
-4. 对可恢复故障检查重试、超时和降级是否保持业务一致性。身份、授权或数据归属无法确认时，拒绝受保护的操作或数据访问，并验证依赖超时、异常和权限缓存失效路径。
-5. 对关键写入执行下文的“写入失败核验”，并检查调用方收到的错误是否符合接口契约。
+## Seven review dimensions
 
-### 三、业务范围与影响面审查
-1. 确认代码只作用于当前负责的业务范围，不得扩大影响范围。
-2. 检查是否误改、误删、误影响其他模块、公共方法、公共组件、公共接口或全局配置。
-3. 评估新增逻辑对已有功能兼容性的影响。
-4. 检查是否为当前功能过度修改公共能力、基础能力或核心流程。
-5. 优先局部修改、低侵入修改，避免不必要的全局性改造。
+### 1. Business logic
 
-### 四、数据库表与字段审查
-1. 核实新增表、字段是否确有必要，是否可复用已有表、字段或关系。
-2. 不得为单个功能大量新增表和字段。
-3. 检查表结构、字段命名、字段类型、字段长度、默认值、非空约束、索引设计是否合理。
-4. 评估新增字段对历史数据、已有查询、统计报表、接口返回、数据同步的影响。
-5. 涉及表结构变更时：检查是否需要数据迁移 / 初始化脚本或兼容处理；**评估 DDL 是否导致锁表、大事务、线上执行超时**。
-6. 检查冗余字段、重复字段、语义不清字段或未来难以维护的字段设计。
+1. Compare the implementation with the original requirements and workflows.
+2. Check that optimizations preserve core logic, operation order, state transitions, and business boundaries.
+3. Look for missing requirements, branches, edge cases, and failure paths.
+4. Identify unconfirmed assumptions, default rules, and implicit behavior.
+5. Trace effects on existing workflows, historical records, reporting definitions, and other modules.
 
-### 五、字典数据与枚举审查
-1. 优先发现并复用项目中已有的字典数据、枚举值、状态码和常量定义。
-2. 检查是否存在随意新增字典、枚举、状态码、类型值的情况。
-3. 新增字典或枚举时，必须贴合已有业务语义和命名规范。
-4. 评估新增枚举值对已有状态判断、查询筛选、统计分析、前端展示的影响。
-5. 检查前后端枚举、字典、状态码是否一致。
+### 2. Security and reliability
 
-### 六、接口、权限与数据边界审查
-1. 检查接口参数、返回结构、错误码、分页、排序、筛选条件是否合理。
-2. 检查是否破坏已有接口兼容性。
-3. 检查缺少权限校验、越权访问、越级操作、跨组织访问、跨租户访问等问题。
-4. 核对是否符合当前系统的角色权限、数据权限、组织权限、业务权限规则。
-5. **检查"前端传什么后端就信什么"的问题**——后端必须独立校验。
-6. 检查不必要的数据暴露，尤其是敏感字段、内部字段、无关业务字段。
+1. Check null handling, type errors, uncaught exceptions, infinite loops, duplicate submissions, transaction failures, and resource cleanup.
+2. Check input validation, SQL injection risks, unauthorized access, and exposure of sensitive information in responses or logs.
+3. Review unbounded queries, missing pagination, inefficient loops, N+1 queries, concurrency conflicts, and lock usage.
+4. Check whether retries, timeouts, and fallbacks preserve business consistency. Deny protected actions and reads when identity, authorization, or data ownership is uncertain. Verify dependency timeouts, exceptions, and invalid permission caches.
+5. Apply the write failure checks below to critical writes and compare errors returned to callers with the API contract.
 
-### 七、项目规范与可维护性审查
-1. 检查是否符合项目已有的目录结构、命名规范、分层规范、注释规范、提交规范。
-2. 检查是否复用已有工具类、公共方法、组件、服务和接口。
-3. 检查重复代码、硬编码、魔法值、过长方法、职责混乱、过度封装或过度设计。
-4. 评估代码是否便于后续维护、扩展、排查问题和交接。
-5. 检查日志、异常提示、注释是否清晰，是否便于定位问题。
+### 3. Business scope and impact
 
-## 安全专项检查
+1. Confirm that the change stays within its intended business scope.
+2. Inspect unintended changes, deletions, and effects on other modules, shared methods, components, APIs, and global settings.
+3. Assess compatibility with existing features and callers.
+4. Check whether a local feature unnecessarily changes shared infrastructure or core workflows.
+5. Prefer targeted changes that minimize disruption to unrelated behavior.
 
-整项目审查按候选版本中存在的资产、入口和信任边界触发下列检查，首发、无 diff 或控制点未改动时同样适用。迭代审查按变更及受影响的链路触发。两种模式均将已证实且影响本次发布范围的存量阻塞问题纳入裁决。表内的触发条件按所选模式解释。沿请求入口、共享中间件、服务和数据访问层追到实际控制点，覆盖相关的未改动代码及配置。
+### 4. Database tables and fields
 
-| 触发条件 | 必查内容 |
-|---|---|
-| 身份、会话、角色、租户或共享鉴权变更 | 登录、令牌验证与失效、默认拒绝、对象级授权、角色和组织隔离、服务身份。验证未登录、低权限、跨租户及鉴权依赖异常。 |
-| 外部输入、浏览器交互、上传下载或服务端外连 | 按入口检查 SQL/命令/模板注入、XSS、CSRF、路径穿越、危险反序列化、SSRF、重定向及请求大小或频率限制。追踪输入到敏感操作。 |
-| 敏感数据、导出、日志或密码工程变更 | 检查字段最小化、导出与下载授权、脱敏、凭据与密钥管理、TLS 证书校验、签名验证及错误响应。证据中遮蔽真实凭据和敏感数据。 |
-| 依赖、构建或交付流水线变更 | 检查实际解析的版本、锁文件、镜像与制品来源、流水线权限和密钥暴露。漏洞判定记录公告、受影响版本及当前使用条件。 |
-| 网关、部署、云资源或网络配置变更 | 检查生产生效配置、公开入口、管理端点、调试开关、网络和服务权限、环境隔离。区分仓库配置与已验证的运行配置。 |
+1. Determine whether existing tables, fields, or relationships can meet the need.
+2. Question excessive schema additions for a single feature.
+3. Review schema design, names, types, lengths, defaults, nullability, and indexes.
+4. Trace new fields through historical data, queries, reports, API responses, and synchronization.
+5. Check migration, initialization, and compatibility needs. Assess table locks, large transactions, and production timeouts during schema changes.
+6. Flag duplication, unclear semantics, and designs that make future changes difficult.
 
-涉及临时授权时，分别核对授权对象、使用者、允许的操作、有效期及使用次数。根据已确认的业务规则检查过期处理、重复提交与授权撤销的结果，记录控制位置和证据。
+### 5. Reference data and enums
 
-## 写入失败核验
+1. Locate existing lookup values, enums, status codes, and constants suitable for reuse.
+2. Check the justification for new dictionaries, enums, codes, or type values.
+3. Compare additions with established business semantics and naming conventions.
+4. Trace new values through existing conditionals, filters, analytics, and UI displays.
+5. Confirm that clients and servers agree on the meaning of each value.
 
-对凭证签发或消费、状态推进、批量写入及跨存储或外部调用，从首次产生副作用的位置追踪到操作完成。逐条检查首次写入后的提前返回、捕获后继续或返回的异常、关键写入影响零行或行数不足、后续写入失败，以及可能发生的超时和并发冲突。核对实际事务边界、提交或回滚条件，并覆盖事务外的消息、缓存及外部调用。
+### 6. APIs, permissions, and data boundaries
 
-每条适用失败路径记录三项证据：
+1. Review inputs, response structure, error codes, pagination, ordering, and filters.
+2. Check compatibility with existing API clients.
+3. Check for missing authorization, access to other users' resources, privilege escalation, and cross-organization or cross-tenant access.
+4. Verify role, data, organization, and business permissions against system rules.
+5. **Require independent server-side validation** of client-supplied values.
+6. Identify unnecessary exposure of sensitive, internal, or unrelated fields.
 
-1. **失败前已发生什么**。列出已写入或已触发的副作用及其位置。
-2. **失败后会留下什么**。判明回滚、已提交、部分提交、待补偿或结果未知，并核对是否符合业务约束。事务注解和错误响应只能作为线索，须核对实际触发回滚的条件。若业务允许部分成功，核对已处理范围是否可识别、可追踪。
-3. **重试是否安全**。核对是否会重复写入或消费凭证、跳过未完成步骤，或被已推进的状态拦住。涉及外部副作用时，核对幂等键、补偿或恢复路径。
+### 7. Project conventions and maintainability
 
-源码足以推导结论时引用对应分支和事务边界。结论依赖数据库、框架配置或外部系统时，按授权在隔离环境验证，或列出补证条件并标为未验证。回归应在首次写入后注入失败，核验各处实际状态，再用相同业务输入重试。
+1. Check directory structure, naming, architectural layers, comments, and commit conventions against the project.
+2. Look for existing utilities, methods, components, services, and APIs that implement the same behavior.
+3. Review duplication, hard-coded values, magic numbers, long methods, mixed responsibilities, and unnecessary abstraction.
+4. Assess the effort to maintain, extend, diagnose, and hand over the change.
+5. Check whether logs, error messages, and comments help locate failures.
 
-## 审查范围与验证
+## Targeted security checks
 
-- 两种模式均须盘点审查范围内适用的最低必查项：外部入口、特权操作、跨租户访问、敏感数据导出、生产暴露和不可逆迁移。整项目覆盖候选版本内的适用项，迭代覆盖变更及其影响到的适用项。排除项须说明范围和依据，适用的最低必查项一律纳入关键检查，缺少证据时记为未验证，排除理由不得替代通过证据。
-- 抽样证据仅支持已核查路径。使用共享控制证据覆盖其他路径时，须证明这些路径经过同一实际控制点且不存在绕行入口或差异配置。
-- 按风险识别发布对象，记录源码修订或工作区快照、相关制品的不可变标识、目标环境和生效配置版本或指纹。证据须对应其支持的发布对象及检查条件。可变标签或分支名不足以证明对象一致。无法确认关键证据对应关系时记为未验证。
+For a whole project, use the candidate's assets, entry points, and trust boundaries to select checks, including first releases, reviews without a diff, and unchanged controls. For an iteration, follow changes and affected paths. Include confirmed existing blockers that affect this release in either mode. Trace each entry point through shared middleware, services, and data access to the actual enforcement point, including unchanged code and configuration.
 
-- 优先检查入口与权限、数据库写操作、状态流转、金额、外部调用，以及随版本交付的配置、依赖、迁移和流水线。样式、注释、文案可以抽查，记录抽查范围。
-- 发布前按风险核验构建、业务回归、权限负例、历史数据兼容、迁移与回滚，以及部署后的观测项、阈值、观察窗口和继续发布、暂停或回滚条件。部署后依据本次实际健康检查结果执行相应动作。发布前记录这些执行条件，无需等待尚未发生的部署结果。运行验证遵循用户授权和项目约束。
-- 静态证据可支持可直接推导的结论。涉及运行时、部署状态或外部服务时，明确所需证据及环境。编译成功只作为构建证据。
-- 明确区分已执行、已有证据、未验证和不适用。关键证据缺失、候选版本不明确或受影响边界无法确认时，按证据不足处理。明确的阻塞发现仍按阻塞处理。
+| Trigger | Required checks |
+| --- | --- |
+| Identity, sessions, roles, tenants, or shared authorization | Sign-in, token validation and revocation, default denial, object-level authorization, organization and tenant isolation, and service identities. Check anonymous, low-privilege, cross-tenant, and authorization dependency failure cases. |
+| External inputs, browser actions, file transfer, or outbound requests | Review relevant SQL and command injection risks, template injection, XSS, CSRF, path traversal, unsafe deserialization, SSRF, redirects, size limits, and rate limits. Trace inputs to sensitive operations. |
+| Sensitive data, exports, logging, or credential handling | Data minimization, export and download permissions, redaction, secret and key handling, TLS certificate and signature verification, and error responses. Redact real credentials and sensitive data from evidence. |
+| Dependencies, builds, or delivery pipelines | Resolved versions, lockfiles, image and artifact provenance, pipeline permissions, and secrets. For vulnerability findings, cite the advisory, affected version, and applicable usage conditions. |
+| Gateways, deployment, cloud resources, or network settings | Effective production settings, public routes, management endpoints, debug flags, network and service permissions, and environment isolation. Distinguish repository settings from verified runtime settings. |
 
-## 输出格式
+For temporary grants, verify the grantee, actual user, allowed action, validity period, and usage limits separately. Check expiration, repeated submissions, and revocation against confirmed business rules. Record enforcement points and evidence.
 
-### 1. 发布裁决
+## Verify failures after writes
 
-按下列顺序判定：
+For credential issuance or consumption, state changes, batch writes, operations spanning stores, and external calls, trace execution from the first side effect to completion. Check early returns after writes, caught exceptions that allow execution to continue or return, writes affecting zero or too few rows, later failures, timeouts, and concurrency conflicts. Establish the real transaction boundaries, commit and rollback conditions, and any messages, caches, or external calls outside the transaction.
 
-1. **阻塞上线**：存在已证实的致命、严重问题，或违反适用的安全硬约束或明确规定的阻断条件。
-2. **证据不足，暂缓放行**：尚无已证实的阻塞项，但关键检查缺少证据、关键阶段未完成或覆盖范围不明。列出补证条件。
-3. **整改后复审**：关键证据齐备，仍有项目发布要求明确列为上线前必须处理的事项，且未达到“阻塞上线”的判定条件。列出关闭条件和回归范围，修复后针对更新的候选版本复审。
-4. **建议通过**：适用的关键检查均有通过证据，且上线前处理项已关闭。可跟踪问题单独列出。
+Record three facts for each applicable failure path.
 
-注明发布对象标识、对比基线、目标环境、审查范围与限制，并单列适用的部署后继续发布、暂停或回滚条件。裁决只适用于本次证据覆盖的候选版本和环境。
+1. **What already happened?** Locate every completed write and triggered side effect.
+2. **What remains after failure?** Determine whether changes rolled back, committed fully or partially, await compensation, or have unknown status. Compare with business rules. Verify what actually triggers rollback. Transaction annotations and error responses alone are insufficient. If partial success is allowed, confirm that completed items can be identified and traced.
+3. **Is retry safe?** Check for duplicate writes or credential use, skipped work, and retries rejected because state already advanced. Check idempotency keys, compensation, and recovery paths for external side effects.
 
-### 2. 问题清单
+Cite code branches and transaction boundaries where they establish the outcome. When behavior depends on a database, framework settings, or external service, verify in an authorized isolated environment or mark it unverified and list the missing evidence. Regression checks should introduce failure after the first write, verify actual state across affected systems, and retry with the same business input.
 
-按致命、严重、一般、建议排序。每项记录级别、放行影响、文件与行号或配置位置、证据、触发条件、影响范围、修复建议和回归验证。将待核实风险单独列出，并给出补证方式。没有发现时如实报告。
+## Coverage and verification
 
-### 3. 关键路径核验
+- Inventory applicable external entry points, privileged actions, cross-tenant access, sensitive exports, production exposure, and irreversible migrations. Cover the candidate in a whole-project review and the change plus its impact in an iteration. Explain exclusions. Treat every applicable minimum check as critical. Missing evidence means unverified.
+- Limit sampled evidence to sampled paths. Extend evidence for a shared control only when the paths share the actual enforcement point, have no bypass, and have no relevant configuration differences.
+- Identify the source revision or working tree snapshot, immutable artifact IDs, target environment, and effective configuration versions or fingerprints as risk requires. Match each piece of evidence to that release object and its conditions. A mutable tag or branch alone cannot establish identity. Mark uncertain matches unverified.
+- Prioritize entry points, permissions, database writes, state transitions, money, external calls, and shipped configuration, dependencies, migrations, and pipelines. Record sampling scope for style, comments, or copy.
+- Verify builds, business regressions, permission denials, compatibility with historical data, migrations, and rollback according to risk. Record post-deployment metrics, thresholds, observation windows, and criteria to continue, pause, or roll back. Apply those criteria to actual health checks after deployment. Respect user authorization and project restrictions for runtime checks.
+- Use static evidence for conclusions that follow directly from the code. Identify the required evidence and environment for runtime behavior, deployments, and external services. A successful build establishes compilation only.
+- Separate checks performed during this review, existing evidence, unverified items, and inapplicable items. Missing critical evidence, an unidentified candidate, or an unresolved impact boundary warrants a hold unless a confirmed blocker takes precedence.
 
-对适用的金额与数量、权限与租户隔离、状态流转、事务与回滚、幂等、接口兼容性和安全专项，逐项记录 **已验证通过 / 已验证失败 / 未验证 / 不适用**。附验证方法和证据位置，或说明不适用的原因。需求子项同时记录需求编号、适用场景和实际控制点。金额精度验证应按实际影响检查取值、计算、舍入及持久化等环节。汇总关键需求时，任一适用子项失败则整条失败。其余情况下，有适用子项未验证则整条未验证，所有适用子项通过才标记通过；全部子项不适用时注明依据。发布影响按上方裁决规则处理。
+## Report format
 
-## 审查红线
+### 1. Release recommendation
 
-1. **必须结合具体代码、具体业务逻辑、具体修改内容**分析，禁止笼统评价。
-2. **禁止**为代码风格、个人偏好、理论最佳实践提出非必要修改。
-3. **禁止**擅自补全业务规则。上下文不足时列出缺失项及其对结论的影响。
-4. **禁止**仅因"理论上有更好的写法"而判定阻塞上线。
-5. 所有输出使用中文；技术标识符（类名、字段名、API）保留英文原名。
-6. **禁止**强行挖掘问题——当各审查方向经逐项确认均无问题时，如实报告"未发现问题"即为合格审查，不得为了"显得有价值"而捏造、夸大或强行凑问题。
+Apply the first matching rule in this order.
+
+1. **Block release.** A critical or high-severity finding is confirmed, a mandatory security constraint is violated, or an explicit blocking condition is met.
+2. **Hold for evidence.** No blocker is confirmed, but a critical check lacks evidence, a critical phase is incomplete, or coverage is unclear. Specify what would resolve the gap.
+3. **Fix and re-review.** Critical evidence is complete. A project requirement still mandates a fix before release and the issue falls below the blocking threshold. Specify closure conditions and regression scope. Recheck the updated candidate.
+4. **Recommend release.** All applicable critical checks have passing evidence and all required pre-release actions are closed. List follow-up items separately.
+
+State the candidate ID, baseline, target environment, scope, and limitations. List post-deployment criteria for continuing, pausing, or rolling back separately. Limit the recommendation to the candidate and environment covered by the evidence.
+
+### 2. Findings
+
+Order findings by severity. For each, record the severity, release impact, file and line or configuration location, evidence, trigger, affected scope, suggested fix, and regression check. List unresolved risks separately with a way to verify them. State when no issues were found.
+
+### 3. Critical-path verification
+
+For each applicable check on amounts and quantities, permissions and tenant isolation, state transitions, transactions and rollback, idempotency, API compatibility, and targeted security controls, report **passed**, **failed**, **unverified**, or **not applicable**. Include the verification method and evidence location or the reason for exclusion. For requirement cases, include the requirement ID, scenario, and actual control point. For monetary precision, cover input, calculation, rounding, and persistence as relevant.
+
+A single failed applicable case fails the requirement. Otherwise, any unverified applicable case makes the requirement unverified. Mark it passed only if every applicable case passed. If none apply, document why. Use the release rules above to determine the impact.
+
+## Review constraints
+
+- Ground the review in specific changes, code, and business logic.
+- Avoid unnecessary changes motivated by style, personal preferences, or theoretical best practices.
+- Leave unresolved business rules open. State what is missing and how it affects the decision.
+- A preferred implementation alone cannot justify blocking release.
+- Translate headings, statuses, and recommendations into the requested language while preserving technical identifiers.
+- Report a clean review when the checks support it. Never invent, exaggerate, or pad findings.

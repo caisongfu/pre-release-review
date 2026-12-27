@@ -1,23 +1,50 @@
 # pre-release-review
 
-一份中文发布前审查 Skill。给它一个候选版本、对应的需求以及已有的验证证据，它会检查改动对业务、权限、数据和部署的影响，并给出发布建议。
+English · [简体中文](README.zh-CN.md)
 
-## 使用
+An agent skill for reviewing a change or a whole project before release. Give your coding agent a release candidate, confirmed requirements, and any verification evidence. The report explains what changed, which paths the evidence covers, and what still stands in the way of a release.
 
-将本仓库放在宿主支持的 Skills 目录下，目录名保留为 `pre-release-review`，入口为 [SKILL.md](SKILL.md)。也可以直接将这份文件作为审查指引。Skill 本身只有 Markdown，无需安装脚本依赖。
+## Use it
 
-可以从一个具体需求开始：
+Place this repository in a skills directory supported by your agent. Keep the folder name `pre-release-review` and [SKILL.md](SKILL.md) at its root. You can also use the review instructions directly.
 
-> 请用 pre-release-review 审查当前分支相对 main 的改动。验收条件是访客无法在列表、搜索和详情页看到已下架的商品。现有回归报告只覆盖列表，请指出其余路径还需要哪些证据。
+**The report follows the language of your request.** You can specify a different output language. Code identifiers keep their original spelling.
 
-如果是首次上线，可指定候选提交、目标环境和核心业务流程，要求按阶段审查整项目。
+For a change review, give the agent a baseline and an acceptance criterion.
 
-## 怎样读审查结果
+> Use pre-release-review to compare this branch with main. Guests must not see delisted products in listings, search results, or detail pages. Our regression report covers only listings. Check the affected paths and explain which evidence is still missing.
 
-先看发布裁决，再看每项发现对应的文件、证据和影响范围。已证实的严重问题可阻塞上线；关键路径尚未核实时，结论为“证据不足，暂缓放行”。如果证据齐备但仍有上线前必须关闭的事项，结论为“整改后复审”。满足放行条件时给出“建议通过”。
+For a first release, specify the candidate commit, target environment, and critical workflows. Ask for a phased review of the whole project.
 
-在上面的示例中，如果审查代码和现有报告后仍只能确认列表行为，搜索和详情页都应标为“未验证”。审查结果应说明还需核对哪两个入口、怎样的结果才能满足验收条件。
+## What gets reviewed
 
-## 许可证
+The agent follows the same workflow across seven dimensions.
+
+| Dimension | Question |
+| --- | --- |
+| Business logic | Which confirmed rule authorizes the state transition? |
+| Security and reliability | What persists after a failure, and is retry safe? |
+| Business scope and impact | Which existing callers inherit the change? |
+| Database tables and fields | How will the migration affect old records and active queries? |
+| Reference data and enums | How do existing filters and reports handle a new value? |
+| APIs, permissions, and data boundaries | Where does the server enforce access to each record? |
+| Project conventions and maintainability | How many implementations of the same rule must stay in sync? |
+
+[Read the author's walkthrough in Chinese](https://www.soulful.cc/archives/pre-release-review-guide).
+
+## Read the recommendation
+
+In the catalog example, a passing listing test leaves search and detail pages unverified unless other evidence covers them. A confirmed serious defect in any one path can block release while the other checks are still pending.
+
+The review applies the first matching decision below. Each finding includes its location, evidence, impact, and a way to verify the fix.
+
+1. **Block release** for a confirmed critical or high-severity issue, a mandatory security violation, or an explicit blocker.
+2. **Hold for evidence** if a critical check is missing, a critical phase is incomplete, or coverage is unclear.
+3. **Fix and re-review** when critical evidence is complete but a required pre-release action remains open.
+4. **Recommend release** once all applicable critical checks pass and all required pre-release actions are closed.
+
+The recommendation applies to the reviewed candidate and environment. The team makes the release decision.
+
+## License
 
 [MIT](LICENSE)
